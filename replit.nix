@@ -1,0 +1,29 @@
+{pkgs}: {
+  deps = [
+    pkgs.zip
+    pkgs.udev
+    pkgs.dbus
+    pkgs.cups
+    pkgs.alsa-lib
+    pkgs.xorg.libxshmfence
+    pkgs.libxkbcommon
+    pkgs.libdrm
+    pkgs.expat
+    pkgs.mesa
+    pkgs.xorg.libXrandr
+    pkgs.xorg.libXfixes
+    pkgs.xorg.libXext
+    pkgs.xorg.libXdamage
+    pkgs.xorg.libXcomposite
+    pkgs.xorg.libxcb
+    pkgs.xorg.libX11
+    pkgs.at-spi2-atk
+    pkgs.nss
+    pkgs.gtk3
+    pkgs.glib
+    pkgs.pkg-config
+    pkgs.gnumake
+    pkgs.gcc
+    pkgs.python3
+  ];
+}

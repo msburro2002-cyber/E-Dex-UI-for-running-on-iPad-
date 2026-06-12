@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>eDEX-UI</title>
+
+    <link rel="stylesheet" href="/src/node_modules/augmented-ui/augmented.css">
+    <link rel="stylesheet" href="/src/assets/css/main.css">
+    <link rel="stylesheet" href="/src/assets/css/modal.css">
+    <link rel="stylesheet" href="/src/assets/css/boot_screen.css">
+    <link rel="stylesheet" href="/src/assets/css/main_shell.css">
+    <link rel="stylesheet" href="/src/assets/css/filesystem.css">
+    <link rel="stylesheet" href="/src/assets/css/keyboard.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_column.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_clock.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_sysinfo.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_hardwareInspector.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_cpuinfo.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_netstat.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_conninfo.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_ramwatcher.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_toplist.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_processlist.css">
+    <link rel="stylesheet" href="/src/assets/css/extra_ratios.css">
+    <link rel="stylesheet" href="/src/assets/css/mod_globe.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@4.14.1/css/xterm.css">
+    <script src="/src/assets/vendor/encom-globe.js"></script>
+
+    <style>
+        /* Browser compat layer */
+        section#boot_screen {
+            position: fixed; inset: 0; z-index: 9999;
+            display: flex; flex-direction: column;
+            align-items: flex-start; justify-content: flex-start;
+            padding: 2vh; overflow: hidden;
+            background: var(--color_light_black, #05080d);
+            color: rgb(var(--color_r,170),var(--color_g,207),var(--color_b,209));
+            font-family: 'Fira Mono', monospace; font-size: 1.4vh;
+            line-height: 1.8;
+        }
+        section#boot_screen.center {
+            align-items: center; justify-content: center;
+        }
+        section#boot_screen h1 {
+            font-size: 8vh; font-family: 'United Sans Medium', sans-serif;
+            letter-spacing: 0.2em;
+        }
+        section#boot_screen h1.glitch {
+            animation: glitch 0.5s steps(2) infinite;
+        }
+        @keyframes glitch {
+            0% { transform: translate(2px, 0) skew(-2deg); filter: hue-rotate(20deg); }
+            25% { transform: translate(-2px, 1px) skew(1deg); }
+            50% { transform: translate(1px, -1px) skew(2deg); filter: hue-rotate(-20deg); }
+            75% { transform: translate(-1px, 2px) skew(-1deg); }
+            100% { transform: translate(0, 0) skew(0); }
+        }
+        /* Filesystem browser compat */
+        #fs_disp_container {
+            overflow-y: auto;
+            max-height: calc(100% - 8vh);
+        }
+        #fs_disp_container .fs-item {
+            display: flex; align-items: center; gap: 0.8vh;
+            padding: 0.3vh 0.5vh; cursor: pointer;
+            font-size: 1.1vh; font-family: 'Fira Mono', monospace;
+            border-bottom: 1px solid rgba(var(--color_r),var(--color_g),var(--color_b),0.1);
+            user-select: none;
+        }
+        #fs_disp_container .fs-item:hover {
+            background: rgba(var(--color_r),var(--color_g),var(--color_b),0.08);
+        }
+        #fs_disp_container .fs-item svg { flex-shrink: 0; opacity: 0.7; }
+        #fs_disp_container .fs-item .fs-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #fs_disp_container .fs-item .fs-size { opacity: 0.5; font-size: 0.9vh; }
+        /* Keyboard */
+        #keyboard-inner { display: flex; flex-direction: column; gap: 0.3vh; padding: 0.5vh; }
+        .kb-row { display: flex; gap: 0.2vh; justify-content: center; }
+        .kb-key {
+            background: rgba(var(--color_r),var(--color_g),var(--color_b),0.06);
+            border: 1px solid rgba(var(--color_r),var(--color_g),var(--color_b),0.3);
+            color: rgb(var(--color_r),var(--color_g),var(--color_b));
+            font-family: 'United Sans Medium', sans-serif; font-size: 1.1vh;
+            min-width: 3.2vh; height: 3.2vh; display: flex;
+            align-items: center; justify-content: center;
+            cursor: pointer; user-select: none; flex: 1; max-width: 6vh;
+            transition: background 0.1s;
+        }
+        .kb-key.wide { max-width: 12vh; }
+        .kb-key.wider { max-width: 20vh; }
+        .kb-key:hover, .kb-key:active {
+            background: rgba(var(--color_r),var(--color_g),var(--color_b),0.2);
+        }
+        .kb-key.mod { opacity: 0.6; }
+        /* CPU chart */
+        #mod_cpuinfo_innercontainer canvas { display: block; width: 100%; }
+        /* terminal tab active */
+        #main_shell_tabs li.active p { color: rgb(var(--color_r),var(--color_g),var(--color_b)); }
+        /* Scrollbars in fs */
+        #filesystem ::-webkit-scrollbar { width: 4px; }
+        /* NetStat chart */
+        #net-canvas { width: 100%; height: 8vh; display: block; }
+        /* Prevent mod_column overflow */
+        section.mod_column { overflow: hidden; }
+        /* Toplist scrollable */
+        #mod_toplist { overflow-y: auto; max-height: 18vh; }
+        #toplist_table { width: 100%; border-collapse: collapse; font-size: 1.1vh; }
+        #toplist_table th { padding: 0.2vh 0.4vh; text-align: left; opacity: 0.6; }
+        #toplist_table td { padding: 0.2vh 0.4vh; font-family: 'Fira Mono', monospace; }
+        #toplist_table tr:hover td { background: rgba(var(--color_r),var(--color_g),var(--color_b),0.08); }
+        /* Connection rows */
+        .conn-row { font-family: 'Fira Mono', monospace; font-size: 0.9vh; padding: 0.2vh 0;
+            display: flex; gap: 0.4vh; border-bottom: 1px solid rgba(var(--color_r),var(--color_g),var(--color_b),0.1); }
+        /* RAM stats layout */
+        #ram_stats { display: flex; gap: 0.5vh; margin-top: 0.5vh; }
+        #ram_stats > div { flex: 1; }
+        #ram_stats h1 { font-size: 1vh; margin: 0; }
+        #ram_stats i { font-size: 0.9vh; }
+        /* Net stats */
+        #net_stats { display: flex; gap: 0.5vh; margin-top: 0.3vh; }
+        #net_stats > div { flex: 1; }
+        #net_stats h1 { font-size: 1vh; margin: 0; }
+        #net_stats i { font-size: 0.9vh; font-style: normal; }
+    </style>
+</head>
+<body class="solidBackground">
+    <section id="boot_screen"></section>
+
+    <script type="module">
+    import { Terminal as XTerm } from 'https://cdn.jsdelivr.net/npm/xterm@4.14.1/+esm';
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+    const delay = ms => new Promise(r => setTimeout(r, ms));
+    const fmt = (n, d=1) => (n >= 1073741824 ? (n/1073741824).toFixed(d)+' GB' :
+                              n >= 1048576 ? (n/1048576).toFixed(d)+' MB' :
+                              n >= 1024 ? (n/1024).toFixed(d)+' KB' : n+' B');
+
+    // ── Audio ─────────────────────────────────────────────────────────────────
+    // Use HTML5 Audio() — works in iframes where Web Audio API is blocked
+    let _audioUnlocked = false;
+    const _pendingAfterUnlock = [];
+
+    function playSound(name, volume = 1.0) {
+        const play = () => {
+            try {
+                const a = new Audio(`/src/assets/audio/${name}.wav`);
+                a.volume = Math.min(1, Math.max(0, volume));
+                a.play().catch(() => {});
+            } catch(_) {}
+        };
+        if (_audioUnlocked) {
+            play();
+        } else {
+            _pendingAfterUnlock.push(play);
+        }
+    }
+
+    function _unlockAudio(e) {
+        if (_audioUnlocked) return;
+        // Play a real sound immediately inside the user-gesture handler
+        // This is the only reliable way to unlock audio in iframes
+        const test = new Audio(`/src/assets/audio/granted.wav`);
+        test.volume = 0.5;
+        const p = test.play();
+        if (p && p.then) {
+            p.then(() => {
+                _audioUnlocked = true;
+                _pendingAfterUnlock.splice(0).forEach(fn => fn());
+                _showAudioStatus(true);
+            }).catch(() => {
+                _showAudioStatus(false);
+            });
+        } else {
+            _audioUnlocked = true;
+            _pendingAfterUnlock.splice(0).forEach(fn => fn());
+            _showAudioStatus(true);
+        }
+    }
+
+    function _showAudioStatus(ok) {
+        const banner = document.getElementById('audio-prompt');
+        if (!banner) return;
+        if (ok) {
+            banner.style.borderColor = 'rgba(0,255,100,0.6)';
+            banner.style.color = 'rgb(0,255,100)';
+            banner.style.animation = 'none';
+            banner.style.opacity = '1';
+            banner.textContent = '✓  AUDIO ACTIVE';
+            setTimeout(() => banner.remove(), 1500);
+        } else {
+            banner.style.borderColor = 'rgba(255,60,60,0.6)';
+            banner.style.color = 'rgb(255,60,60)';
+            banner.style.animation = 'none';
+            banner.textContent = '✕  AUDIO BLOCKED — open in a new tab for sound';
+        }
+    }
+
+    // Show a click-to-enable banner — only needed if audio wasn't unlocked during boot
+    function _showAudioPrompt() {
+        if (_audioUnlocked) return; // boot screen already unlocked it
+        if (!document.getElementById('audio-prompt-style')) {
+            const s = document.createElement('style');
+            s.id = 'audio-prompt-style';
+            s.textContent = `@keyframes audioPromptPulse {
+                0%,100% { opacity:0.5; } 50% { opacity:1; }
+            }`;
+            document.head.appendChild(s);
+        }
+        const banner = document.createElement('div');
+        banner.id = 'audio-prompt';
+        banner.style.cssText = `
+            position: fixed; bottom: 5vh; left: 50%; transform: translateX(-50%);
+            z-index: 9998; cursor: pointer; padding: 0.6vh 1.4vh;
+            border: 1px solid rgba(var(--color_r),var(--color_g),var(--color_b),0.6);
+            background: rgba(0,0,0,0.85);
+            color: rgb(var(--color_r),var(--color_g),var(--color_b));
+            font-family: 'United Sans Light', sans-serif;
+            font-size: 1.1vh; letter-spacing: 0.15vh;
+            animation: audioPromptPulse 1.5s ease-in-out infinite;
+            white-space: nowrap;
+        `;
+        banner.textContent = '▶  CLICK HERE TO ENABLE AUDIO';
+        banner.addEventListener('click', _unlockAudio);
+        document.body.appendChild(banner);
+    }
+
+    // Also unlock on any click anywhere (belt-and-suspenders)
+    document.addEventListener('click', _unlockAudio, { once: true });
+
+    // ── Theme ─────────────────────────────────────────────────────────────────
+    let themes = {}, currentThemeName = 'tron';
+    window.theme = null;
+
+    async function loadThemes() {
+        try { themes = await fetch('/api/themes').then(r=>r.json()); } catch(_){}
+    }
+
+    function applyTheme(name) {
+        const t = themes[name];
+        if (!t) return;
+        currentThemeName = name;
+        window.theme = { ...t, r: t.colors.r, g: t.colors.g, b: t.colors.b, colors: t.colors, terminal: t.terminal||{} };
+
+        // Load fonts
+        ['United Sans Medium','United Sans Light','Fira Mono'].forEach(family => {
+            const src = `/src/assets/fonts/${family.toLowerCase().replace(/ /g,'_')}.woff2`;
+            const ff = new FontFace(family, `url("${src}")`);
+            document.fonts.add(ff);
+            ff.load().catch(()=>{});
+        });
+
+        // Remove old theming style
+        document.querySelector('style.theming')?.remove();
+        const style = document.createElement('style');
+        style.className = 'theming';
+        style.textContent = `
+            :root {
+                --font_main: "${t.cssvars?.font_main||'United Sans Medium'}";
+                --font_main_light: "${t.cssvars?.font_main_light||'United Sans Light'}";
+                --font_mono: "${t.terminal?.fontFamily||'Fira Mono'}";
+                --color_r: ${t.colors.r};
+                --color_g: ${t.colors.g};
+                --color_b: ${t.colors.b};
+                --color_black: ${t.colors.black||'#000000'};
+                --color_light_black: ${t.colors.light_black||'#05080d'};
+                --color_grey: ${t.colors.grey||'#262828'};
+                --color_red: ${t.colors.red||'red'};
+                --color_yellow: ${t.colors.yellow||'yellow'};
+            }
+            body { font-family: var(--font_main), sans-serif; }
+            ${t.injectCSS||''}
+        `;
+        document.head.appendChild(style);
+
+        // Update xterm themes
+        Object.values(window._terms||{}).forEach(td => {
+            if (td?.term) td.term.setOption?.('theme', buildXtermTheme(t));
+        });
+
+        localStorage.setItem('edex-theme', name);
+        playSound('theme', 0.5);
+    }
+
+    function buildXtermTheme(t) {
+        const rgb = `rgb(${t.colors.r},${t.colors.g},${t.colors.b})`;
+        const mix = (base, amt=0.3) => {
+            try {
+                const r2=parseInt(t.colors.r), g2=parseInt(t.colors.g), b2=parseInt(t.colors.b);
+                const br=parseInt(base.slice(1,3),16), bg=parseInt(base.slice(3,5),16), bb=parseInt(base.slice(5,7),16);
+                const r=Math.round(br*(1-amt)+r2*amt), g=Math.round(bg*(1-amt)+g2*amt), b=Math.round(bb*(1-amt)+b2*amt);
+                return `#${r.toString(16).padStart(2,'0')}${g.toString(16).padStart(2,'0')}${b.toString(16).padStart(2,'0')}`;
+            } catch(_) { return rgb; }
+        };
+        return {
+            foreground: t.terminal?.foreground || rgb,
+            background: t.terminal?.background || t.colors.light_black || '#05080d',
+            cursor: t.terminal?.cursor || rgb,
+            cursorAccent: t.terminal?.cursorAccent || rgb,
+            selection: t.terminal?.selection || `rgba(${t.colors.r},${t.colors.g},${t.colors.b},0.3)`,
+            black: t.colors.black || '#000000',
+            red:   t.colors.red || mix('#cc0000'),
+            green: t.colors.green || mix('#4e9a06'),
+            yellow:t.colors.yellow || mix('#c4a000'),
+            blue:  t.colors.blue || mix('#3465a4'),
+            magenta:t.colors.magenta||mix('#75507b'),
+            cyan:  t.colors.cyan||mix('#06989a'),
+            white: t.colors.white||mix('#d3d7cf'),
+            brightBlack: t.colors.brightBlack||mix('#555753'),
+            brightRed:   t.colors.brightRed||mix('#ef2929'),
+            brightGreen: t.colors.brightGreen||mix('#8ae234'),
+            brightYellow:t.colors.brightYellow||mix('#fce94f'),
+            brightBlue:  t.colors.brightBlue||mix('#729fcf'),
+            brightMagenta:t.colors.brightMagenta||mix('#ad7fa8'),
+            brightCyan:  t.colors.brightCyan||mix('#34e2e2'),
+            brightWhite: t.colors.brightWhite||mix('#eeeeec'),
+        };
+    }
+
+    // ── Boot sequence ─────────────────────────────────────────────────────────
+    async function runBoot(settings) {
+        const bs = document.getElementById('boot_screen');
+        if (settings.nointro) { bs.remove(); return; }
+
+        // Gate on user click — this is the only moment we can unlock audio
+        await new Promise(resolve => {
+            const prompt = document.createElement('div');
+            prompt.style.cssText = `
+                position:absolute; inset:0; display:flex; flex-direction:column;
+                align-items:center; justify-content:center; cursor:pointer;
+                font-family:'United Sans Light',sans-serif; letter-spacing:0.2vh;
+            `;
+            const acc = `rgb(${window.theme?.r||170},${window.theme?.g||207},${window.theme?.b||209})`;
+            prompt.innerHTML = `
+                <div style="font-size:2.5vh;color:${acc};margin-bottom:1.5vh;">eDEX-UI</div>
+                <div id="boot-click-pulse" style="font-size:1.2vh;color:${acc};opacity:0.7;">
+                    [ CLICK TO INITIALIZE ]
+                </div>`;
+
+            // Pulse animation
+            const pulseEl = prompt.querySelector('#boot-click-pulse');
+            let pulseDir = -1, pulseOpacity = 0.7;
+            const pulseInterval = setInterval(() => {
+                pulseOpacity += pulseDir * 0.03;
+                if (pulseOpacity <= 0.2 || pulseOpacity >= 1) pulseDir *= -1;
+                pulseEl.style.opacity = pulseOpacity;
+            }, 40);
+
+            const start = () => {
+                clearInterval(pulseInterval);
+                // Unlock audio directly inside this click handler
+                _unlockAudio();
+                prompt.remove();
+                resolve();
+            };
+
+            bs.appendChild(prompt);
+            prompt.addEventListener('click', start);
+            document.addEventListener('keydown', start, { once: true });
+        });
+
+        // Audio is now unlocked — play boot sound at the right moment
+        playSound('panels', 0.6);
+
+        let lines = [];
+        try { lines = (await fetch('/src/assets/misc/boot_log.txt').then(r=>r.text())).split('\n'); } catch(_){}
+        if (!lines.length) lines = ['eDEX-UI boot...','Boot Complete'];
+
+        // Type a line character-by-character with keyboard sounds
+        // charDelay in ms, soundEvery = play sound every N chars
+        const typeLine = async (container, text, charDelay, soundEvery, vol) => {
+            const div = document.createElement('div');
+            container.appendChild(div);
+            for (let c = 0; c < text.length; c++) {
+                div.textContent += text[c];
+                container.scrollTop = container.scrollHeight;
+                if (c % soundEvery === 0) playSound('keyboard', vol);
+                if (charDelay > 0) await delay(charDelay);
+            }
+        };
+
+        const n = lines.length;
+        for (let i = 0; i < n; i++) {
+            const line = lines[i];
+            if (i < 5) {
+                // Slow start: ~6ms/char, click every char — deliberate, ~300ms/line
+                await typeLine(bs, line, 6, 1, 0.22);
+            } else if (i >= n - 3) {
+                // Dramatic last 3: ~10ms/char, click every char — weighty
+                await typeLine(bs, line, 10, 1, 0.25);
+            } else if (i >= n - 6) {
+                // Slow finish: ~5ms/char, click every char
+                await typeLine(bs, line, 5, 1, 0.20);
+            } else {
+                // Rapid bulk: ~1ms/char, click every 3 chars — fast machine typing
+                await typeLine(bs, line, 1, 3, 0.12);
+            }
+        }
+
+        await delay(300);
+        await showTitleScreen(bs);
+    }
+
+    async function showTitleScreen(bs) {
+        bs.innerHTML = '';
+        bs.classList.add('center');
+        const h1 = document.createElement('h1');
+        h1.textContent = 'eDEX-UI';
+        bs.appendChild(h1);
+
+        document.body.className = '';
+        await delay(200);
+        document.body.className = 'solidBackground';
+        await delay(100);
+
+        playSound('expand', 0.7);  // timed exactly with the title flash
+        const acc = `rgb(${window.theme?.r||170},${window.theme?.g||207},${window.theme?.b||209})`;
+        h1.style.cssText = `background-color:${acc};border-bottom:5px solid ${acc}`;
+        await delay(300);
+        h1.style.cssText = `border:5px solid ${acc}`;
+        await delay(100);
+        h1.style.cssText = '';
+        h1.className = 'glitch';
+        await delay(500);
+        document.body.className = '';
+        h1.className = '';
+        h1.style.cssText = `border:5px solid ${acc}`;
+        await delay(1000);
+        bs.remove();
+    }
+
+    // ── Terminal management ───────────────────────────────────────────────────
+    window._terms = {};
+    window.currentTerm = 0;
+    let _settings = {};
+
+    function wsUrl(id) {
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${proto}//${location.host}/ws/terminal/${id}`;
+    }
+
+    function createTerminal(tabId, containerId, onCwdChange, onProcessChange) {
+        const t = new XTerm({
+            cols: 80, rows: 24,
+            cursorBlink: true,
+            cursorStyle: window.theme?.terminal?.cursorStyle || 'block',
+            fontFamily: window.theme?.terminal?.fontFamily || 'Fira Mono',
+            fontSize: _settings.termFontSize || 15,
+            scrollback: 1500,
+            bellStyle: 'none',
+            allowTransparency: true,
+            theme: window.theme ? buildXtermTheme(window.theme) : {},
+        });
+
+        t.open(document.getElementById(containerId));
+
+        const fit = () => {
+            try {
+                const el = document.getElementById(containerId);
+                if (!el || !t.element) return;
+                const core = t._core;
+                const renderDims = core?._renderService?.dimensions;
+                if (!renderDims) return;
+                const cellW = renderDims.css?.cell?.width || renderDims.actualCellWidth;
+                const cellH = renderDims.css?.cell?.height || renderDims.actualCellHeight;
+                if (!cellW || !cellH) return;
+                const cols = Math.max(2, Math.floor(el.clientWidth / cellW));
+                const rows = Math.max(2, Math.floor(el.clientHeight / cellH));
+                if (cols !== t.cols || rows !== t.rows) {
+                    t.resize(cols, rows);
+                    if (ws?.readyState === 1) {
+                        ws.send('\x00' + JSON.stringify({ type: 'resize', cols, rows }));
+                    }
+                }
+            } catch (_) {}
+        };
+
+        let ws;
+        let dataDisposable = null;
+        const connect = () => {
+            ws = new WebSocket(wsUrl(tabId));
+            ws.binaryType = 'arraybuffer';
+
+            ws.onopen = () => {
+                // Dispose previous onData listener to avoid accumulation across reconnects
+                if (dataDisposable) { try { dataDisposable.dispose(); } catch (_) {} }
+                dataDisposable = t.onData(data => { if (ws.readyState === WebSocket.OPEN) ws.send(data); });
+                fit();
+                setTimeout(fit, 100);
+            };
+
+            ws.onmessage = (e) => {
+                const data = typeof e.data === 'string' ? e.data : new TextDecoder().decode(e.data);
+                if (data[0] === '\x00') {
+                    try {
+                        const msg = JSON.parse(data.slice(1));
+                        if (msg.type === 'cwd' && onCwdChange) onCwdChange(msg.cwd);
+                        if (msg.type === 'process' && onProcessChange) onProcessChange(msg.process);
+                        if (msg.type === 'exit') { ws.close(); }
+                    } catch (_) {}
+                } else {
+                    t.write(data);
+                }
+            };
+
+            ws.onerror = () => {};
+            ws.onclose = () => {};
+        };
+
+        connect();
+
+        // Resize observer
+        const ro = new ResizeObserver(() => fit());
+        const el = document.getElementById(containerId);
+        if (el) ro.observe(el);
+
+        window._terms[tabId] = { term: t, fit, ws: () => ws };
+
+        t.focus();
+        return { term: t, fit, getWs: () => ws };
+    }
+
+    // ── Left column: Clock ────────────────────────────────────────────────────
+    function initClock(parentId) {
+        const el = document.createElement('div');
+        el.id = 'mod_clock';
+        el.innerHTML = `<h1>00:00</h1><h2>JAN 01</h2><h3>00</h3>`;
+        document.getElementById(parentId).appendChild(el);
+
+        const tick = () => {
+            const now = new Date();
+            const h = String(now.getHours()).padStart(2,'0');
+            const m = String(now.getMinutes()).padStart(2,'0');
+            const s = String(now.getSeconds()).padStart(2,'0');
+            const days=['SUN','MON','TUE','WED','THU','FRI','SAT'];
+            const months=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+            el.querySelector('h1').textContent = `${h}:${m}`;
+            el.querySelector('h2').textContent = `${days[now.getDay()]} ${String(now.getDate()).padStart(2,'0')} ${months[now.getMonth()]}`;
+            el.querySelector('h3').textContent = s;
+        };
+        tick();
+        setInterval(tick, 1000);
+    }
+
+    // ── Left column: Sysinfo ──────────────────────────────────────────────────
+    function initSysinfo(parentId) {
+        const el = document.createElement('div');
+        el.id = 'mod_sysinfo';
+        el.innerHTML = `
+            <div><h1 id="si_year">--</h1><h2 id="si_date">--- --</h2></div>
+            <div><h1>UPTIME</h1><h2 id="si_uptime">--</h2></div>
+            <div><h1>TYPE</h1><h2 id="si_os">--</h2></div>
+            <div><h1>POWER</h1><h2 id="si_bat">AC</h2></div>`;
+        document.getElementById(parentId).appendChild(el);
+
+        const updateDate = () => {
+            const now = new Date();
+            const months=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+            document.getElementById('si_year').textContent = now.getFullYear();
+            document.getElementById('si_date').textContent = `${months[now.getMonth()]} ${String(now.getDate()).padStart(2,'0')}`;
+        };
+        updateDate();
+        setInterval(updateDate, 60000);
+
+        const update = async () => {
+            try {
+                const d = await fetch('/api/sysinfo').then(r=>r.json());
+                const s = document.getElementById('si_uptime');
+                if (s) {
+                    const u = Math.floor(d.uptime||0);
+                    const hh=Math.floor(u/3600), mm=Math.floor((u%3600)/60), ss=u%60;
+                    s.textContent = `${hh}:${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+                }
+                const os_el = document.getElementById('si_os');
+                if (os_el) os_el.textContent = (d.os?.distro||d.os?.platform||'linux').toUpperCase().slice(0,8);
+                const bat = document.getElementById('si_bat');
+                if (bat) {
+                    if (d.battery?.hasBattery) bat.textContent = `${Math.round(d.battery.percent||0)}%`;
+                    else bat.textContent = 'AC';
+                }
+            } catch(_) {}
+        };
+        update();
+        setInterval(update, 10000);
+    }
+
+    // ── Left column: CPU info ─────────────────────────────────────────────────
+    function initCpuInfo(parentId) {
+        const el = document.createElement('div');
+        el.id = 'mod_cpuinfo';
+        el.innerHTML = `<div id="mod_cpuinfo_innercontainer">
+            <h1>CPU USAGE<i id="cpu_name">Loading...</i></h1>
+            <div>
+                <h1># <em>1</em> - <em id="cpu_half1">?</em><br>
+                <i id="mod_cpuinfo_usagecounter0">Avg. --%</i></h1>
+                <canvas id="mod_cpuinfo_canvas_0" height="60"></canvas>
+            </div>
+            <div>
+                <h1># <em id="cpu_half2_start">?</em> - <em id="cpu_half2_end">?</em><br>
+                <i id="mod_cpuinfo_usagecounter1">Avg. --%</i></h1>
+                <canvas id="mod_cpuinfo_canvas_1" height="60"></canvas>
+            </div>
+            <div>
+                <div><h1>TEMP<br><i id="mod_cpuinfo_temp">--°C</i></h1></div>
+                <div><h1>SPD<br><i id="mod_cpuinfo_speed_min">--GHz</i></h1></div>
+                <div><h1>MAX<br><i id="mod_cpuinfo_speed_max">--GHz</i></h1></div>
+                <div><h1>TASKS<br><i id="mod_cpuinfo_tasks">---</i></h1></div>
+            </div>
+        </div>`;
+        document.getElementById(parentId).appendChild(el);
+
+        const canvas0 = document.getElementById('mod_cpuinfo_canvas_0');
+        const canvas1 = document.getElementById('mod_cpuinfo_canvas_1');
+        const ctx0 = canvas0.getContext('2d', {willReadFrequently: true});
+        const ctx1 = canvas1.getContext('2d', {willReadFrequently: true});
+
+        const hist0 = [], hist1 = [];
+        let totalCores = 0;
+
+        const drawHistory = (ctx, canvas, data, color) => {
+            canvas.width = canvas.offsetWidth || 200;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (!data.length) return;
+            const w = canvas.width, h = canvas.height;
+            const step = w / Math.max(data.length - 1, 1);
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            data.forEach((v, i) => {
+                const x = i * step, y = h - (v / 100) * h * 0.9;
+                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+            // Fill
+            ctx.lineTo((data.length-1)*step, h);
+            ctx.lineTo(0, h);
+            ctx.closePath();
+            ctx.fillStyle = color.replace(')', ',0.15)').replace('rgb','rgba');
+            ctx.fill();
+        };
+
+        const update = async () => {
+            try {
+                const d = await fetch('/api/sysinfo/cpu').then(r=>r.json());
+                const color = `rgb(${window.theme?.r||170},${window.theme?.g||207},${window.theme?.b||209})`;
+
+                if (d.cpu && document.getElementById('cpu_name')) {
+                    document.getElementById('cpu_name').textContent = `${d.cpu.manufacturer||''} ${d.cpu.brand||''}`.trim().slice(0,30);
+                    const cores = d.cpu.cores || d.load?.cpus?.length || 4;
+                    totalCores = cores;
+                    const half = Math.floor(cores/2);
+                    document.getElementById('cpu_half1').textContent = half;
+                    document.getElementById('cpu_half2_start').textContent = half+1;
+                    document.getElementById('cpu_half2_end').textContent = cores;
+                    document.getElementById('mod_cpuinfo_speed_min').textContent = `${(d.cpu.speedMin||d.cpu.speed||0).toFixed(1)}GHz`;
+                    document.getElementById('mod_cpuinfo_speed_max').textContent = `${(d.cpu.speedMax||d.cpu.speed||0).toFixed(1)}GHz`;
+                }
+                if (d.temp?.main) document.getElementById('mod_cpuinfo_temp').textContent = `${d.temp.main.toFixed(0)}°C`;
+                if (d.load?.currentLoad !== undefined) {
+                    const cpus = d.load.cpus || [];
+                    const half = Math.floor(cpus.length/2) || 1;
+                    const avg0 = cpus.slice(0,half).reduce((s,c)=>s+(c.load||0),0)/Math.max(half,1);
+                    const avg1 = cpus.slice(half).reduce((s,c)=>s+(c.load||0),0)/Math.max(cpus.length-half,1);
+
+                    hist0.push(avg0); if (hist0.length > 60) hist0.shift();
+                    hist1.push(avg1); if (hist1.length > 60) hist1.shift();
+
+                    drawHistory(ctx0, canvas0, hist0, color);
+                    drawHistory(ctx1, canvas1, hist1, color);
+
+                    document.getElementById('mod_cpuinfo_usagecounter0').textContent = `Avg. ${avg0.toFixed(1)}%`;
+                    document.getElementById('mod_cpuinfo_usagecounter1').textContent = `Avg. ${avg1.toFixed(1)}%`;
+                }
+                if (d.load?.cpus) document.getElementById('mod_cpuinfo_tasks').textContent = d.load.cpus.length;
+            } catch(_) {}
+        };
+        update();
+        setInterval(update, 2000);
+    }
+
+    // ── Left column: RAM watcher (dot grid) ──────────────────────────────────
+    function initRamWatcher(parentId) {
+        const DOTS = 440;
+        let dotHTML = '';
+        for (let i = 0; i < DOTS; i++) dotHTML += `<div class="mod_ramwatcher_point free"></div>`;
+
+        const el = document.createElement('div');
+        el.id = 'mod_ramwatcher';
+        el.innerHTML = `<div id="mod_ramwatcher_inner">
+            <h1>MEMORY<i id="mod_ramwatcher_info"></i></h1>
+            <div id="mod_ramwatcher_pointmap">${dotHTML}</div>
+            <div id="mod_ramwatcher_swapcontainer">
+                <h1>SWAP</h1>
+                <progress id="mod_ramwatcher_swapbar" max="100" value="0"></progress>
+                <h3 id="mod_ramwatcher_swaptext">0.0 GiB</h3>
+            </div>
+        </div>`;
+        document.getElementById(parentId).appendChild(el);
+
+        let points = Array.from(document.querySelectorAll('div.mod_ramwatcher_point'));
+        // Shuffle points for random fill pattern
+        for (let i = points.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [points[i], points[j]] = [points[j], points[i]];
+        }
+
+        const update = async () => {
+            try {
+                const d = await fetch('/api/sysinfo').then(r=>r.json());
+                const mem = d.mem;
+                if (!mem) return;
+
+                const active = Math.round((DOTS * (mem.active||mem.used||0)) / mem.total);
+                const available = Math.round((DOTS * ((mem.available||mem.free||0) - (mem.free||0))) / mem.total);
+
+                points.forEach((pt, i) => {
+                    const cls = i < active ? 'active' : i < active + available ? 'available' : 'free';
+                    pt.className = `mod_ramwatcher_point ${cls}`;
+                });
+
+                const totalGiB = Math.round((mem.total / 1073742000) * 10) / 10;
+                const usedGiB  = Math.round(((mem.active||mem.used||0) / 1073742000) * 10) / 10;
+                const info = document.getElementById('mod_ramwatcher_info');
+                if (info) info.textContent = `USING ${usedGiB} OUT OF ${totalGiB} GiB`;
+
+                const swapTotal = mem.swaptotal || 1;
+                const swapUsed  = mem.swapused  || 0;
+                const swapBar  = document.getElementById('mod_ramwatcher_swapbar');
+                const swapText = document.getElementById('mod_ramwatcher_swaptext');
+                if (swapBar)  swapBar.value = Math.round((100 * swapUsed) / swapTotal);
+                if (swapText) swapText.textContent = `${Math.round((swapUsed / 1073742000) * 10) / 10} GiB`;
+            } catch(_) {}
+        };
+        update();
+        setInterval(update, 1500);
+    }
+
+    // ── Left column: Processes (Toplist) ──────────────────────────────────────
+    function initToplist(parentId) {
+        const el = document.createElement('div');
+        el.id = 'mod_toplist';
+        el.innerHTML = `<h1>PROCESSES<i id="proc_count">--</i></h1>
+            <table id="toplist_table">
+                <thead><tr><th>PID</th><th>NAME</th><th>CPU</th><th>MEM</th></tr></thead>
+                <tbody id="toplist_body"></tbody>
+            </table>`;
+        document.getElementById(parentId).appendChild(el);
+
+        const update = async () => {
+            try {
+                const d = await fetch('/api/sysinfo/processes').then(r=>r.json());
+                const procs = (d.list||[]).filter(p=>p.name).sort((a,b)=>(b.cpu||0)-(a.cpu||0)).slice(0,8);
+                const count_el = document.getElementById('proc_count');
+                if (count_el) count_el.textContent = d.all||procs.length;
+                const tbody = document.getElementById('toplist_body');
+                if (tbody) {
+                    tbody.innerHTML = procs.map(p=>`<tr>
+                        <td>${p.pid}</td>
+                        <td>${(p.name||'').slice(0,12)}</td>
+                        <td>${(p.cpu||0).toFixed(1)}%</td>
+                        <td>${(p.mem||0).toFixed(1)}%</td>
+                    </tr>`).join('');
+                }
+            } catch(_) {}
+        };
+        update();
+        setInterval(update, 3000);
+    }
+
+    // ── Right column: Network stats ───────────────────────────────────────────
+    function initNetstat(parentId) {
+        const el = document.createElement('div');
+        el.id = 'mod_netstat';
+        el.innerHTML = `<div id="mod_netstat_inner">
+            <h1>NETWORK<i id="ns_iface">eth0</i></h1>
+            <div id="mod_netstat_innercontainer">
+                <div><h1>IP</h1><h2 id="ns_ip">--</h2></div>
+                <div>
+                    <canvas id="ns_canvas" height="50" style="width:100%;display:block;margin-bottom:.3vh;"></canvas>
+                </div>
+                <div><h1>↓ RX</h1><h2 id="ns_rx">-- B/s</h2></div>
+                <div><h1>↑ TX</h1><h2 id="ns_tx">-- B/s</h2></div>
+            </div>
+        </div>`;
+        document.getElementById(parentId).appendChild(el);
+
+        const canvas = document.getElementById('ns_canvas');
+        const ctx = canvas.getContext('2d', {willReadFrequently: true});
+        const rxHist=[], txHist=[];
+
+        const update = async () => {
+            try {
+                const d = await fetch('/api/sysinfo/net').then(r=>r.json());
+                const stat = (d.stats||[]).filter(s=>s.iface&&s.iface!=='lo')[0];
+                const iface = (d.ifaces||[]).filter(i=>!i.internal)[0];
+
+                if (stat) {
+                    rxHist.push(stat.rx_sec||0); if (rxHist.length>40) rxHist.shift();
+                    txHist.push(stat.tx_sec||0); if (txHist.length>40) txHist.shift();
+                    const ifEl = document.getElementById('ns_iface');
+                    if (ifEl) ifEl.textContent = stat.iface||'eth0';
+                    const rxEl = document.getElementById('ns_rx');
+                    if (rxEl) rxEl.textContent = fmt(stat.rx_sec||0)+'/s';
+                    const txEl = document.getElementById('ns_tx');
+                    if (txEl) txEl.textContent = fmt(stat.tx_sec||0)+'/s';
+                }
+                if (iface) {
+                    const ipEl = document.getElementById('ns_ip');
+                    if (ipEl) ipEl.textContent = iface.ip4||'--';
+                }
+
+                const [r,g,b] = [(window.theme?.r||170),(window.theme?.g||207),(window.theme?.b||209)];
+                canvas.width = canvas.offsetWidth || 150;
+                const w=canvas.width, h=canvas.height;
+                const max = Math.max(...rxHist,...txHist,1024);
+                ctx.clearRect(0,0,w,h);
+
+                const drawLine = (data, alpha) => {
+                    if (data.length < 2) return;
+                    const step = w / Math.max(data.length - 1, 1);
+                    ctx.beginPath();
+                    ctx.strokeStyle = `rgba(${r},${g},${b},${alpha})`;
+                    ctx.lineWidth = 1.5;
+                    data.forEach((v,i) => {
+                        const x = i * step, y = h - (v / max) * h * 0.88;
+                        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                    });
+                    ctx.stroke();
+                    ctx.lineTo((data.length-1)*step, h);
+                    ctx.lineTo(0, h);
+                    ctx.closePath();
+                    ctx.fillStyle = `rgba(${r},${g},${b},${alpha * 0.15})`;
+                    ctx.fill();
+                };
+                drawLine(rxHist, 0.9);
+                drawLine(txHist, 0.5);
+            } catch(_) {}
+        };
+        update();
+        setInterval(update, 1000);
+    }
+
+    // ── Right column: Connections ─────────────────────────────────────────────
+    function initConninfo(parentId) {
+        const el = document.createElement('div');
+        el.id = 'mod_conninfo';
+        el.innerHTML = `<div id="mod_conninfo_innercontainer">
+            <h1>CONNECTIONS<i id="ci_count">0</i></h1>
+            <h2 id="ci_status">No established connections</h2>
+            <div id="ci_list" style="width:100%;font-size:0.9vh;font-family:'Fira Mono',monospace;"></div>
+        </div>`;
+        document.getElementById(parentId).appendChild(el);
+
+        const update = async () => {
+            try {
+                const d = await fetch('/api/sysinfo/net').then(r=>r.json());
+                const conns = (d.connections||[]).filter(c=>c.state==='ESTABLISHED');
+                const countEl = document.getElementById('ci_count');
+                const statusEl = document.getElementById('ci_status');
+                const listEl = document.getElementById('ci_list');
+                if (countEl) countEl.textContent = conns.length;
+                if (conns.length === 0) {
+                    if (statusEl) statusEl.textContent = 'No established connections';
+                    if (listEl) listEl.innerHTML = '';
+                } else {
+                    if (statusEl) statusEl.textContent = `${conns.length} active`;
+                    if (listEl) {
+                        listEl.innerHTML = conns.slice(0,8).map(c =>
+                            `<div style="padding:.15vh 0;opacity:.7;">${c.localaddress||'?'}:${c.localport||''} → ${c.peeraddress||'?'}:${c.peerport||''}</div>`
+                        ).join('');
+                    }
+                }
+            } catch(_) {}
+        };
+        update();
+        setInterval(update, 3000);
+    }
+
+    // ── Right column: Globe ───────────────────────────────────────────────────
+    function initGlobe(parentId) {
+        const el = document.createElement('div');
+        el.id = 'mod_globe';
+        el.innerHTML = `<div id="mod_globe_innercontainer">
+            <h1>WORLD VIEW<i>GLOBAL NETWORK MAP</i></h1>
+            <h2>ENDPOINT LAT/LON<i class="mod_globe_headerInfo">---, ---</i></h2>
+            <div id="mod_globe_canvas_placeholder"></div>
+            <h3>OFFLINE</h3>
+        </div>`;
+        document.getElementById(parentId).appendChild(el);
+
+        // encom-globe.js exposes window.ENCOM via the non-module <script> tag
+        if (!window.ENCOM) { console.warn('ENCOM globe not loaded'); return; }
+
+        const t = window.theme || {};
+        const r = t.r||170, g = t.g||207, b = t.b||209;
+        const accent = `rgb(${r},${g},${b})`;
+        const globeColors = t.globe || {};
+
+        // Check WebGL availability before attempting 3D globe
+        const _testCanvas = document.createElement('canvas');
+        const _webglOk = !!(_testCanvas.getContext('webgl') || _testCanvas.getContext('experimental-webgl'));
+
+        if (_webglOk) {
+            // ── 3D WebGL globe ──────────────────────────────────────────────
+            fetch('/src/assets/misc/grid.json')
+                .then(res => res.json())
+                .then(geodata => {
+                    const placeholder = document.getElementById('mod_globe_canvas_placeholder');
+                    if (!placeholder) return;
+
+                    const globe = new window.ENCOM.Globe(
+                        placeholder.offsetWidth || 200,
+                        placeholder.offsetHeight || 200,
+                        {
+                            font: t.cssvars?.font_main || 'United Sans Medium',
+                            data: [],
+                            tiles: geodata.tiles,
+                            baseColor:      globeColors.base      || '#000000',
+                            markerColor:    globeColors.marker    || accent,
+                            pinColor:       globeColors.pin       || accent,
+                            satelliteColor: globeColors.satellite || accent,
+                            scale: 1.1,
+                            viewAngle: 0.630,
+                            dayLength: 1000 * 45,
+                            introLinesDuration: 2000,
+                            introLinesColor: globeColors.marker || accent,
+                            maxPins: 300,
+                            maxMarkers: 100,
+                        }
+                    );
+
+                    placeholder.replaceWith(globe.domElement);
+
+                    const bgColor = t.colors?.light_black || '#05080d';
+                    globe.init(bgColor, () => { playSound('scan', 0.6); });
+
+                    const tick = () => { globe.tick(); setTimeout(() => requestAnimationFrame(tick), 1000/30); };
+                    requestAnimationFrame(tick);
+
+                    const constellation = [];
+                    for (let i=0; i<2; i++) for (let j=0; j<3; j++)
+                        constellation.push({ lat:50*i-30+15*Math.random(), lon:120*j-120+30*i, altitude:Math.random()*0.4+1.3 });
+                    globe.addConstellation(constellation);
+
+                    fetch('https://ipapi.co/json/').then(r=>r.json()).then(geo => {
+                        if (geo.latitude && geo.longitude) {
+                            globe.addPin(Number(geo.latitude), Number(geo.longitude), '', 1.2);
+                            globe.addMarker(Number(geo.latitude), Number(geo.longitude), '', false, 1.2);
+                            const infoEl = document.querySelector('.mod_globe_headerInfo');
+                            if (infoEl) infoEl.textContent = `${Math.round(geo.latitude*1000)/1000}, ${Math.round(geo.longitude*1000)/1000}`;
+                            el.classList.remove('offline');
+                        }
+                    }).catch(() => { el.classList.add('offline'); });
+
+                    window.addEventListener('resize', () => {
+                        const cv = el.querySelector('canvas');
+                        if (!cv || !globe.camera) return;
+                        globe.camera.aspect = cv.offsetWidth / cv.offsetHeight;
+                        globe.camera.updateProjectionMatrix();
+                        globe.renderer.setSize(cv.offsetWidth, cv.offsetHeight);
+                    });
+                })
+                .catch(err => console.warn('Globe 3D init error:', err));
+
+        } else {
+            // ── 2D canvas fallback globe ────────────────────────────────────
+            const placeholder = document.getElementById('mod_globe_canvas_placeholder');
+            if (!placeholder) return;
+
+            const cv = document.createElement('canvas');
+            cv.style.cssText = 'width:109%;margin-top:-1.5vh;display:block;';
+            // Size the canvas after layout
+            setTimeout(() => {
+                const w = placeholder.parentElement?.offsetWidth || 200;
+                cv.width = Math.round(w * 1.09);
+                cv.height = cv.width;
+                placeholder.replaceWith(cv);
+
+                const ctx2 = cv.getContext('2d');
+                const [cr,cg,cb] = [r,g,b];
+
+                // Fetch geo to know our location
+                let pinLat = null, pinLon = null;
+                fetch('https://ipapi.co/json/').then(res=>res.json()).then(geo => {
+                    if (geo.latitude && geo.longitude) {
+                        pinLat = Number(geo.latitude);
+                        pinLon = Number(geo.longitude);
+                        const infoEl = document.querySelector('.mod_globe_headerInfo');
+                        if (infoEl) infoEl.textContent = `${Math.round(pinLat*1000)/1000}, ${Math.round(pinLon*1000)/1000}`;
+                        el.classList.remove('offline');
+                    }
+                }).catch(() => { el.classList.add('offline'); });
+
+                let angle = 0;
+                const draw = () => {
+                    const W = cv.width, H = cv.height;
+                    const cx2 = W/2, cy2 = H/2, rad = W*0.42;
+                    ctx2.clearRect(0,0,W,H);
+
+                    // Globe circle background
+                    ctx2.beginPath();
+                    ctx2.arc(cx2,cy2,rad,0,Math.PI*2);
+                    ctx2.fillStyle = globeColors.base || '#000000';
+                    ctx2.fill();
+                    ctx2.strokeStyle = `rgba(${cr},${cg},${cb},0.4)`;
+                    ctx2.lineWidth = 1;
+                    ctx2.stroke();
+
+                    // Latitude lines
+                    for (let lat=-60; lat<=60; lat+=30) {
+                        const y = cy2 - rad * Math.sin(lat*Math.PI/180);
+                        const rLat = rad * Math.cos(lat*Math.PI/180);
+                        if (rLat < 2) continue;
+                        ctx2.beginPath();
+                        ctx2.ellipse(cx2, y, rLat, rLat*0.15, 0, 0, Math.PI*2);
+                        ctx2.strokeStyle = `rgba(${cr},${cg},${cb},0.15)`;
+                        ctx2.lineWidth = 0.5;
+                        ctx2.stroke();
+                    }
+
+                    // Longitude lines (rotating)
+                    for (let i=0; i<6; i++) {
+                        const tilt = (angle + i*30) * Math.PI/180;
+                        const x1 = cx2 + rad*Math.sin(tilt);
+                        const x2 = cx2 - rad*Math.sin(tilt);
+                        ctx2.beginPath();
+                        ctx2.ellipse(cx2, cy2, Math.abs(rad*Math.sin(tilt))||1, rad, 0, 0, Math.PI*2);
+                        ctx2.strokeStyle = `rgba(${cr},${cg},${cb},${i===0?0.4:0.1})`;
+                        ctx2.lineWidth = i===0 ? 1 : 0.5;
+                        ctx2.stroke();
+                    }
+
+                    // Dot grid (geodata tiles projected onto sphere)
+                    // Use a subset of points for performance
+                    if (window._globeTiles) {
+                        const phase = angle * Math.PI/180;
+                        window._globeTiles.forEach(([tlat, tlon]) => {
+                            const adjustedLon = ((tlon + phase*57.3) % 360 + 360) % 360 - 180;
+                            const cosLat = Math.cos(tlat*Math.PI/180);
+                            const x = cx2 + rad * cosLat * Math.sin(adjustedLon*Math.PI/180);
+                            const z = cosLat * Math.cos(adjustedLon*Math.PI/180);
+                            if (z < 0) return; // back face cull
+                            const y = cy2 - rad * Math.sin(tlat*Math.PI/180);
+                            const alpha = 0.2 + z*0.5;
+                            ctx2.fillStyle = `rgba(${cr},${cg},${cb},${alpha})`;
+                            ctx2.fillRect(x-0.8, y-0.8, 1.6, 1.6);
+                        });
+                    }
+
+                    // Location pin
+                    if (pinLat !== null) {
+                        const adjustedLon = ((pinLon + angle) % 360 + 360) % 360 - 180;
+                        const cosLat = Math.cos(pinLat*Math.PI/180);
+                        const z = cosLat * Math.cos(adjustedLon*Math.PI/180);
+                        if (z >= 0) {
+                            const px = cx2 + rad * cosLat * Math.sin(adjustedLon*Math.PI/180);
+                            const py = cy2 - rad * Math.sin(pinLat*Math.PI/180);
+                            ctx2.beginPath();
+                            ctx2.arc(px, py, 3, 0, Math.PI*2);
+                            ctx2.fillStyle = `rgb(${cr},${cg},${cb})`;
+                            ctx2.fill();
+                            // Pulse ring
+                            const pulse = (Date.now() % 2000) / 2000;
+                            ctx2.beginPath();
+                            ctx2.arc(px, py, 3 + pulse*10, 0, Math.PI*2);
+                            ctx2.strokeStyle = `rgba(${cr},${cg},${cb},${0.8*(1-pulse)})`;
+                            ctx2.lineWidth = 1;
+                            ctx2.stroke();
+                        }
+                    }
+
+                    // Satellites
+                    [[0.6,1.3],[2.2,1.5],[4.0,1.4]].forEach(([a,alt], i) => {
+                        const satAngle = (angle*(1+i*0.1) + a*100) * Math.PI/180;
+                        const sx = cx2 + rad*alt * Math.cos(satAngle);
+                        const sy = cy2 + rad*alt*0.5 * Math.sin(satAngle);
+                        ctx2.fillStyle = `rgba(${cr},${cg},${cb},0.7)`;
+                        ctx2.fillRect(sx-1.5,sy-1.5,3,3);
+                    });
+
+                    angle = (angle + 360/45/30) % 360; // full rotation every 45s at 30fps
+                    setTimeout(() => requestAnimationFrame(draw), 1000/30);
+                };
+
+                // Load tile data for dot rendering
+                fetch('/src/assets/misc/grid.json').then(r=>r.json()).then(geo => {
+                    // Sample every 4th tile for performance
+                    window._globeTiles = geo.tiles.filter((_,i)=>i%4===0)
+                        .map(tile => [tile[0], tile[1]]);
+                    playSound('scan', 0.6);
+                    draw();
+                }).catch(() => draw());
+
+            }, 100);
+        }
+    }
+
+    // ── Filesystem ────────────────────────────────────────────────────────────
+    let currentFsPath = null;
+
+    function initFilesystem() {
+        const container = document.getElementById('filesystem');
+        container.innerHTML = `
+            <h3 class="title"><p>FILESYSTEM</p><p id="fs_disp_title_dir"></p></h3>
+            <div id="fs_disp_container"></div>
+            <div id="fs_space_bar">
+                <h1 id="fs_exit_btn" onclick="window._fsBack()" style="cursor:pointer">← BACK</h1>
+                <h3 id="fs_space_text">Calculating space...</h3>
+                <progress id="fs_space_progress" value="0" max="100"></progress>
+            </div>`;
+    }
+
+    async function loadFs(dirpath) {
+        currentFsPath = dirpath;
+        playSound('folder', 0.5);
+        try {
+            const d = await fetch(`/api/fs?path=${encodeURIComponent(dirpath)}`).then(r=>r.json());
+            if (d.error) return;
+
+            const title = document.getElementById('fs_disp_title_dir');
+            if (title) title.textContent = dirpath.length > 20 ? '…'+dirpath.slice(-18) : dirpath;
+
+            const container = document.getElementById('fs_disp_container');
+            if (!container) return;
+
+            // Sort: dirs first, then files
+            const items = (d.items||[]).sort((a,b) => {
+                if (a.isDir && !b.isDir) return -1;
+                if (!a.isDir && b.isDir) return 1;
+                return a.name.localeCompare(b.name);
+            }).filter(item => item.name !== '.');
+
+            container.innerHTML = '';
+
+            // Add parent dir link
+            const parentPath = dirpath.split('/').slice(0,-1).join('/') || '/';
+            if (dirpath !== '/') {
+                const parentItem = document.createElement('div');
+                parentItem.className = 'fs-item';
+                parentItem.innerHTML = `${folderSvg()} <span class="fs-name">..</span>`;
+                parentItem.addEventListener('click', () => loadFs(parentPath));
+                container.appendChild(parentItem);
+            }
+
+            items.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'fs-item';
+                const icon = item.isDir ? folderSvg() : fileSvg();
+                div.innerHTML = `${icon} <span class="fs-name">${item.name}</span> <span class="fs-size">${item.isDir ? '' : fmt(item.size||0)}</span>`;
+                div.addEventListener('click', () => {
+                    if (item.isDir) loadFs(dirpath + '/' + item.name);
+                });
+                container.appendChild(div);
+            });
+
+            // Space bar
+            if (d.space) {
+                const used = d.space.used||0, size = d.space.size||1;
+                const pct = Math.round((used/size)*100);
+                const text = document.getElementById('fs_space_text');
+                const prog = document.getElementById('fs_space_progress');
+                if (text) text.textContent = `${fmt(used)} / ${fmt(size)} used`;
+                if (prog) { prog.value = pct; prog.max = 100; }
+            }
+        } catch(e) { console.warn('FS error:', e); }
+    }
+
+    window._fsBack = () => {
+        if (!currentFsPath || currentFsPath === '/') return;
+        const parent = currentFsPath.split('/').slice(0,-1).join('/') || '/';
+        loadFs(parent);
+    };
+
+    function folderSvg() {
+        return `<svg width="14" height="14" viewBox="0 0 24 24" fill="rgb(var(--color_r),var(--color_g),var(--color_b))">
+            <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+        </svg>`;
+    }
+    function fileSvg() {
+        return `<svg width="14" height="14" viewBox="0 0 24 24" fill="rgba(var(--color_r),var(--color_g),var(--color_b),.6)">
+            <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"/>
+        </svg>`;
+    }
+
+    // ── Keyboard ──────────────────────────────────────────────────────────────
+    function initKeyboard() {
+        const kb = document.getElementById('keyboard');
+        kb.innerHTML = '<div id="keyboard-inner"></div>';
+        const inner = document.getElementById('keyboard-inner');
+
+        const rows = [
+            ['Esc','F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12'],
+            ['`','1','2','3','4','5','6','7','8','9','0','-','=','⌫'],
+            ['Tab','q','w','e','r','t','y','u','i','o','p','[',']','\\'],
+            ['Caps','a','s','d','f','g','h','j','k','l',';',"'",'↵'],
+            ['⇧','z','x','c','v','b','n','m',',','.','/',' ↑ ','⇧'],
+            ['Ctrl','Alt','⎵','Alt','Ctrl','←','↓','→'],
+        ];
+        const specials = { 'Esc':'\x1b','⌫':'\x7f','Tab':'\t','↵':'\r','⇧':'','Caps':'',
+            '←':'\x1b[D','→':'\x1b[C',' ↑ ':'\x1b[A','↓':'\x1b[B',
+            'Ctrl':'','Alt':'','F1':'\x1bOP','F2':'\x1bOQ','F3':'\x1bOR','F4':'\x1bOS',
+            'F5':'\x1b[15~','F6':'\x1b[17~','F7':'\x1b[18~','F8':'\x1b[19~',
+            'F9':'\x1b[20~','F10':'\x1b[21~','F11':'\x1b[23~','F12':'\x1b[24~',
+            '⎵':' ','`':'`',
+        };
+        const wideKeys = new Set(['Tab','Caps','↵','⇧','Ctrl','Alt','⎵']);
+
+        rows.forEach(keys => {
+            const row = document.createElement('div');
+            row.className = 'kb-row';
+            keys.forEach(k => {
+                const btn = document.createElement('div');
+                btn.className = 'kb-key' + (wideKeys.has(k)?' wide':'') + (k==='⎵'?' wider':'');
+                btn.textContent = k;
+                btn.addEventListener('mousedown', e => {
+                    e.preventDefault();
+                    playSound('keyboard', 0.4);
+                    const term = window._terms[window.currentTerm];
+                    if (!term) return;
+                    const send = specials[k] !== undefined ? specials[k] : k.toLowerCase();
+                    if (send && term.getWs && term.getWs()?.readyState === WebSocket.OPEN) {
+                        term.getWs().send(send);
+                    } else if (send && term.ws && term.ws()?.readyState === WebSocket.OPEN) {
+                        term.ws().send(send);
+                    }
+                });
+                row.appendChild(btn);
+            });
+            inner.appendChild(row);
+        });
+    }
+
+    // ── Theme switcher overlay ────────────────────────────────────────────────
+    function initThemeSwitcher() {
+        const btn = document.createElement('div');
+        btn.style.cssText = `position:fixed;top:0.5vh;right:1vh;z-index:100;cursor:pointer;
+            font-size:1vh;font-family:'Fira Mono',monospace;
+            padding:0.3vh 0.8vh;border:1px solid rgba(var(--color_r),var(--color_g),var(--color_b),.4);
+            color:rgb(var(--color_r),var(--color_g),var(--color_b));background:rgba(0,0,0,.7);`;
+        btn.textContent = '⚙ THEME';
+        document.body.appendChild(btn);
+
+        const panel = document.createElement('div');
+        panel.style.cssText = `display:none;position:fixed;top:4vh;right:1vh;z-index:200;
+            background:rgba(0,0,0,.92);border:1px solid rgba(var(--color_r),var(--color_g),var(--color_b),.4);
+            padding:1vh;max-height:60vh;overflow-y:auto;width:20vh;`;
+        document.body.appendChild(panel);
+
+        // Build theme list
+        Object.keys(themes).forEach(name => {
+            const t = themes[name];
+            const item = document.createElement('div');
+            item.style.cssText = `padding:.4vh .6vh;cursor:pointer;font-size:1vh;font-family:'Fira Mono',monospace;
+                border-bottom:1px solid rgba(var(--color_r),var(--color_g),var(--color_b),.1);
+                color:rgb(${t.colors?.r||170},${t.colors?.g||207},${t.colors?.b||209});`;
+            item.textContent = name.toUpperCase();
+            item.addEventListener('click', () => {
+                applyTheme(name);
+                fetch('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({theme: name}) });
+                panel.style.display = 'none';
+                // Update xterm themes
+                Object.values(window._terms||{}).forEach(td => {
+                    if (td?.term?.options) td.term.options.theme = buildXtermTheme(themes[name]);
+                });
+            });
+            panel.appendChild(item);
+        });
+
+        btn.addEventListener('click', () => {
+            panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+        });
+        document.addEventListener('click', e => { if (!btn.contains(e.target) && !panel.contains(e.target)) panel.style.display='none'; });
+    }
+
+    // ── Tab management ────────────────────────────────────────────────────────
+    window.focusShellTab = async (num) => {
+        if (num === window.currentTerm && window._terms[num]) {
+            window._terms[num].term?.focus();
+            return;
+        }
+
+        // Switch to existing tab
+        if (window._terms[num]) {
+            window.currentTerm = num;
+            document.querySelectorAll('#main_shell_tabs li').forEach((li, i) => {
+                li.className = i === num ? 'active' : '';
+            });
+            document.querySelectorAll('#main_shell_innercontainer pre').forEach((pre, i) => {
+                pre.className = i === num ? 'active' : '';
+            });
+            window._terms[num].fit?.();
+            window._terms[num].term?.focus();
+            return;
+        }
+
+        // Spawn new tab
+        const tab = document.getElementById(`shell_tab${num}`);
+        if (!tab) return;
+        tab.innerHTML = '<p>LOADING...</p>';
+
+        const id = `tab_${num}_${Date.now()}`;
+        await fetch('/api/terminal/spawn', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id}) });
+
+        const prev = window.currentTerm;
+        window.currentTerm = num;
+        document.querySelectorAll('#main_shell_tabs li').forEach((li,i)=>{ li.className = i===num?'active':''; });
+        document.querySelectorAll('#main_shell_innercontainer pre').forEach((pre,i)=>{ pre.className = i===num?'active':''; });
+
+        const { term, fit, getWs } = createTerminal(id, `terminal${num}`,
+            cwd => {
+                if (window.currentTerm === num) loadFs(cwd);
+            },
+            proc => {
+                const t = document.getElementById(`shell_tab${num}`);
+                if (t) t.innerHTML = `<p>#${num+1} - ${proc}</p>`;
+            }
+        );
+        window._terms[num] = { term, fit, getWs, ws: getWs };
+        tab.innerHTML = `<p>SHELL ${num+1}</p>`;
+    };
+
+    // ── Main init ─────────────────────────────────────────────────────────────
+    async function main() {
+        // Load settings
+        try { _settings = await fetch('/api/settings').then(r=>r.json()); } catch(_){}
+
+        // Load themes
+        await loadThemes();
+
+        // Apply saved or default theme
+        const savedTheme = localStorage.getItem('edex-theme') || _settings.theme || 'tron';
+        applyTheme(themes[savedTheme] ? savedTheme : Object.keys(themes)[0] || 'tron');
+
+        // Boot sequence (skip with ?nointro or settings.nointro)
+        const urlParams = new URLSearchParams(location.search);
+        if (urlParams.has('nointro')) _settings.nointro = true;
+        await runBoot(_settings);
+
+        // Build UI structure
+        document.body.className = '';
+
+        // Add animations in order for panels to slide in
+        document.body.innerHTML += `
+        <section class="mod_column" id="mod_column_left">
+            <h3 class="title"><p>PANEL</p><p>SYSTEM</p></h3>
+        </section>
+        <section id="main_shell" augmented-ui="bl-clip tr-clip exe">
+            <h3 class="title" style=""><p>TERMINAL</p><p id="shell_hostname">MAIN SHELL</p></h3>
+        </section>
+        <section class="mod_column" id="mod_column_right">
+            <h3 class="title"><p>PANEL</p><p>NETWORK</p></h3>
+        </section>
+        <section id="filesystem"></section>
+        <section id="keyboard"></section>`;
+
+        // Hostname in title
+        try {
+            const si = await fetch('/api/sysinfo').then(r=>r.json());
+            const el = document.getElementById('shell_hostname');
+            if (el) el.textContent = si.hostname || 'MAIN SHELL';
+        } catch(_){}
+
+        await delay(100);
+
+        // Animate columns in
+        document.querySelectorAll('.mod_column').forEach(c => c.classList.add('activated'));
+
+        // Initialize left column
+        initClock('mod_column_left');
+        initSysinfo('mod_column_left');
+        initCpuInfo('mod_column_left');
+        initRamWatcher('mod_column_left');
+        initToplist('mod_column_left');
+
+        // Initialize right column
+        initNetstat('mod_column_right');
+        initConninfo('mod_column_right');
+        initGlobe('mod_column_right');
+
+        await delay(200);
+
+        // Make all panels visible immediately (browser version doesn't need timed animation)
+        const makeVisible = () => {
+            document.querySelectorAll('.mod_column > div').forEach(div => {
+                div.style.opacity = '1';
+                div.style.animationPlayState = 'running';
+            });
+        };
+        makeVisible();
+        // Also run after a delay for panels that might initialize after this
+        setTimeout(makeVisible, 800);
+        setTimeout(makeVisible, 2000);
+
+        // Build terminal section
+        const shellSection = document.getElementById('main_shell');
+        shellSection.innerHTML += `
+            <ul id="main_shell_tabs">
+                <li id="shell_tab0" class="active" onclick="window.focusShellTab(0)"><p>MAIN SHELL</p></li>
+                <li id="shell_tab1" onclick="window.focusShellTab(1)"><p>EMPTY</p></li>
+                <li id="shell_tab2" onclick="window.focusShellTab(2)"><p>EMPTY</p></li>
+                <li id="shell_tab3" onclick="window.focusShellTab(3)"><p>EMPTY</p></li>
+                <li id="shell_tab4" onclick="window.focusShellTab(4)"><p>EMPTY</p></li>
+            </ul>
+            <div id="main_shell_innercontainer">
+                <pre id="terminal0" class="active"></pre>
+                <pre id="terminal1"></pre>
+                <pre id="terminal2"></pre>
+                <pre id="terminal3"></pre>
+                <pre id="terminal4"></pre>
+            </div>`;
+
+        // Start main terminal
+        const { term, fit, getWs } = createTerminal('0', 'terminal0',
+            cwd => { loadFs(cwd); },
+            proc => {
+                const t = document.getElementById('shell_tab0');
+                if (t) t.innerHTML = `<p>MAIN - ${proc}</p>`;
+            }
+        );
+        window._terms[0] = { term, fit, getWs, ws: getWs };
+
+        // Filesystem - load home dir
+        initFilesystem();
+        await delay(100);
+        try {
+            const d = await fetch('/api/fs').then(r=>r.json());
+            loadFs(d.path);
+        } catch(_) { loadFs('/'); }
+
+        document.getElementById('filesystem').style.opacity = '1';
+
+        // Keyboard
+        initKeyboard();
+        _showAudioPrompt();
+
+        // Theme switcher
+        initThemeSwitcher();
+
+        // Global resize handler
+        window.addEventListener('resize', () => {
+            Object.values(window._terms).forEach(t => t.fit?.());
+        });
+    }
+
+    main().catch(console.error);
+    </script>
+</body>
+</html>
